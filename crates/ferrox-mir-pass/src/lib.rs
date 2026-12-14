@@ -11,7 +11,11 @@
 //! toolchain before the next is added (step 7a: passthrough scaffold;
 //! step 7b-i: `optimized_mir` query-override hook wired as an identity
 //! transform; 7b-ii: real flattening logic; 7c: opaque predicates; 7d:
-//! wiring into the full pipeline; 7e: the F2.7 source-level fallback).
+//! wiring into the full pipeline; 7e: the F2.7 source-level fallback;
+//! step 10b: `vm_lower` adds Layer 4 marker detection, deliberately kept
+//! in this crate rather than in `ferrox-vm` -- see `ferrox-vm`'s own
+//! `lib.rs` for why mixing `rustc_private` into a `cargo test`-able
+//! crate breaks that crate's own test harness).
 #![feature(rustc_private)]
 
 extern crate rustc_driver;
@@ -26,5 +30,6 @@ pub mod callbacks;
 pub mod fallback;
 pub mod flatten;
 pub mod opaque_predicates;
+pub mod vm_lower;
 
 pub use callbacks::FerroxCallbacks;

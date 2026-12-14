@@ -7,6 +7,13 @@ repository.workspace = true
 authors.workspace = true
 description = "Ferrox Layer 2: MIR-level control-flow obfuscation via rustc_driver. Nightly-only."
 
+[dependencies]
+# Ordinary (non-rustc_private) path dependency -- just gives us
+# ferrox_vm::opcode::{Opcode, Program, Value} to build bytecode Programs
+# in vm_lower.rs. ferrox-vm itself stays free of rustc_private (see its
+# lib.rs doc comment for why that separation matters).
+ferrox-vm = { path = "../ferrox-vm" }
+
 [[bin]]
 name = "ferrox-mir-driver"
 path = "src/bin/ferrox_mir_driver.rs"
