@@ -1,13 +1,15 @@
 ﻿//! Ferrox proc-macros, consumed by code being protected by Ferrox.
 //!
 //! Important: macro expansions reference sibling Ferrox crates (e.g.
-//! `::ferrox_strings::EncryptedStr`, `::ferrox_runtime::__ferrox_protect_marker`)
-//! by absolute path. Any crate using `enc!` or `#[protect]` must list
-//! those crates as *direct* dependencies of its own `Cargo.toml` -- not
-//! just rely on them transitively through `ferrox-macros`.
+//! `::ferrox_strings::EncryptedStr`, `::ferrox_runtime::__ferrox_protect_marker`,
+//! `::ferrox_runtime::__ferrox_vm_marker`) by absolute path. Any crate
+//! using `enc!`, `#[protect]`, or `#[vm]` must list those crates as
+//! *direct* dependencies of its own `Cargo.toml` -- not just rely on them
+//! transitively through `ferrox-macros`.
 
 mod enc_macro;
 mod protect_macro;
+mod vm_macro;
 
 use proc_macro::TokenStream;
 
@@ -40,4 +42,23 @@ pub fn enc(input: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn protect(attr: TokenStream, item: TokenStream) -> TokenStream {
     protect_macro::expand(attr, item)
+}
+
+/// `#[ferrox_macros::vm]` -- marks a function for Layer 4 MIR-to-bytecode
+/// virtualization (Phase 10). See `vm_macro` for what it injects;
+/// `ferrox-vm`'s detection logic (Phase 10b) and lowering (Phase 10c) are
+/// not wired into the build yet, so this attribute is currently inert at
+/// the `cargo build` level -- it only affects `cargo ferrox build` once
+/// 10b-10d land.
+///
+/// # Example
+/// ```ignore
+/// #[ferrox_macros::vm]
+/// fn compute_checksum(a: i64, b: i64) -> i64 {
+///     a * b + 7
+/// }
+/// ```
+#[proc_macro_attribute]
+pub fn vm(attr: TokenStream, item: TokenStream) -> TokenStream {
+    vm_macro::expand(attr, item)
 }
