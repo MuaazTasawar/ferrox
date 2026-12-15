@@ -1,0 +1,13 @@
+﻿[package]
+name = "vm-smoke"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Standalone package, deliberately NOT part of the main ferrox workspace --
+# same reasoning as scratch/protect-smoke/Cargo.toml's own comment.
+[workspace]
+
+[dependencies]
+ferrox-macros = { path = "../../crates/ferrox-macros" }
+ferrox-runtime = { path = "../../crates/ferrox-runtime" }
