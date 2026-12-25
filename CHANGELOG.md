@@ -19,6 +19,10 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
   `--no-layer2` opts out explicitly.
 - End-to-end driver tests: a fixture is compiled by `ferrox-mir-driver` with
   and without optimizations, then run and compared against unprotected twins.
+- `#[ferrox::vm]` functions are lowered to bytecode: all integer types up to
+  64 bits, `bool`, `char`, casts, overflow and division checks, and any
+  control flow. Tested against native execution. The bytecode does not replace
+  the native code yet.
 
 ### Fixed
 - Windows: the runtime checksum covered writable data, so every protected
@@ -27,6 +31,8 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
 - Flattened loops no longer re-run `StorageLive` on live locals, which is
   undefined behaviour in MIR.
 - Functions without branches are no longer reported as flattened.
+- `#[ferrox::vm]` functions were always rejected because of their own marker
+  call.
 
 ### Non-Goals (reaffirmed from day one, see docs/THREAT_MODEL.md)
 - Not unbreakable -- raises cost, not impossibility.

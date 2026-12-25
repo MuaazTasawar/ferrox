@@ -1,200 +1,176 @@
-//! Stack-based interpreter for the Phase 9a bytecode ISA.
-//!
-//! **Step 9b:** `run` executes a `Program` to completion (or to a
-//! `VmError`). This is "Layer 4: Interpreter" from `docs/ARCHITECTURE.md`'s
-//! crate table -- the half of `ferrox-vm` that links into the protected
-//! binary. The MIR-to-bytecode `compiler.rs` that produces `Program`
-//! values from real user code is Phase 10's remaining step; this file only
-//! assumes a `Program` already exists (see `opcode.rs`'s doc comment and,
-//! for now, hand-built `Program`s in `tests/interpreter_tests.rs`).
+//! Stack-based interpreter for the bytecode ISA in [`crate::opcode`]. This is
+//! the part of Layer 4 that links into the protected binary.
 
-use crate::opcode::{Opcode, Program, Value};
+use crate::opcode::{IntType, Opcode, Program, TrapKind};
 
-/// Why `run` stopped before reaching a `Return`, or why it rejects a
-/// program outright. Deliberately returned as a `Result` rather than
-/// panicking -- a malformed or adversarially-patched bytecode stream
-/// (see `docs/THREAT_MODEL.md`'s binary-patching threat) should fail
-/// safely, not crash the host process.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Why `run` stopped before reaching a `Return`. Everything except `Trap` and
+/// `DivisionByZero` means the bytecode itself is malformed. That is reported
+/// rather than panicking, since the bytecode may have been patched (see
+/// `docs/THREAT_MODEL.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VmError {
     StackUnderflow,
-    TypeMismatch,
     InvalidConstIndex(u32),
     InvalidLocalIndex(u32),
+    TooManyArguments,
+    /// A `Div` or `Rem` ran with a zero divisor. Lowered code checks for this
+    /// first and traps instead.
     DivisionByZero,
-    /// Instruction pointer ran off the end of `code` without hitting a
-    /// `Return`. Also what you get for a jump target past the end of
-    /// `code` -- `program.code.get(pc)` returning `None` doesn't
-    /// distinguish "ran off the end" from "jumped off the end", and for
-    /// a fail-safe interpreter that distinction doesn't change what to
-    /// do about it.
+    /// Execution ran or jumped past the end of the code.
     MissingReturn,
+    /// The original function would have panicked.
+    Trap(TrapKind),
 }
 
-/// Executes `program` with `locals` pre-populated by the caller for
-/// argument-passing (e.g. local 0 = first parameter) -- any remaining
-/// declared locals up to `program.num_locals` are zero-initialized.
-/// Returns the single `Value` popped by the program's `Return`.
-pub fn run(program: &Program, args: &[Value]) -> Result<Value, VmError> {
-    if args.len() as u32 > program.num_locals {
-        return Err(VmError::InvalidLocalIndex(args.len() as u32));
+/// Executes `program` with `args` in its first local slots, and returns the
+/// word popped by `Return`.
+pub fn run(program: &Program, args: &[u64]) -> Result<u64, VmError> {
+    let num_locals = program.num_locals as usize;
+    if args.len() > num_locals {
+        return Err(VmError::TooManyArguments);
     }
+    let mut locals = vec![0u64; num_locals];
+    locals[..args.len()].copy_from_slice(args);
 
-    let mut locals: Vec<Value> = Vec::with_capacity(program.num_locals as usize);
-    locals.extend_from_slice(args);
-    locals.resize(program.num_locals as usize, Value::Int(0));
-
-    let mut stack: Vec<Value> = Vec::new();
-    let mut pc: usize = 0;
+    let mut stack = Stack::default();
+    let mut pc = 0usize;
 
     loop {
-        let op = program.code.get(pc).ok_or(VmError::MissingReturn)?.clone();
+        let op = *program.code.get(pc).ok_or(VmError::MissingReturn)?;
+        pc += 1;
 
         match op {
             Opcode::PushConst(idx) => {
-                let v = *program
-                    .constants
-                    .get(idx as usize)
-                    .ok_or(VmError::InvalidConstIndex(idx))?;
-                stack.push(v);
-                pc += 1;
+                let word = program.constants.get(idx as usize);
+                stack.push(*word.ok_or(VmError::InvalidConstIndex(idx))?);
             }
             Opcode::LoadLocal(idx) => {
-                let v = *locals
-                    .get(idx as usize)
-                    .ok_or(VmError::InvalidLocalIndex(idx))?;
-                stack.push(v);
-                pc += 1;
+                let word = locals.get(idx as usize);
+                stack.push(*word.ok_or(VmError::InvalidLocalIndex(idx))?);
             }
             Opcode::StoreLocal(idx) => {
-                let v = pop(&mut stack)?;
-                let slot = locals
+                let word = stack.pop()?;
+                *locals
                     .get_mut(idx as usize)
-                    .ok_or(VmError::InvalidLocalIndex(idx))?;
-                *slot = v;
-                pc += 1;
+                    .ok_or(VmError::InvalidLocalIndex(idx))? = word;
             }
 
-            Opcode::Add => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Int(a.wrapping_add(b)));
-                pc += 1;
+            Opcode::Add(ty) => stack.binary(|a, b| ty.truncate(a.wrapping_add(b)))?,
+            Opcode::Sub(ty) => stack.binary(|a, b| ty.truncate(a.wrapping_sub(b)))?,
+            Opcode::Mul(ty) => stack.binary(|a, b| ty.truncate(a.wrapping_mul(b)))?,
+            Opcode::Div(ty) => stack.divide(ty, i128::checked_div)?,
+            Opcode::Rem(ty) => stack.divide(ty, i128::checked_rem)?,
+            Opcode::Neg(ty) => stack.unary(|a| ty.truncate(a.wrapping_neg()))?,
+
+            Opcode::AddOverflow(ty) => {
+                stack.overflowing(ty, u64::wrapping_add, i128::checked_add)?;
             }
-            Opcode::Sub => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Int(a.wrapping_sub(b)));
-                pc += 1;
+            Opcode::SubOverflow(ty) => {
+                stack.overflowing(ty, u64::wrapping_sub, i128::checked_sub)?;
             }
-            Opcode::Mul => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Int(a.wrapping_mul(b)));
-                pc += 1;
+            Opcode::MulOverflow(ty) => {
+                stack.overflowing(ty, u64::wrapping_mul, i128::checked_mul)?;
             }
-            Opcode::Div => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                if b == 0 {
-                    return Err(VmError::DivisionByZero);
+
+            Opcode::BitAnd => stack.binary(|a, b| a & b)?,
+            Opcode::BitOr => stack.binary(|a, b| a | b)?,
+            Opcode::BitXor => stack.binary(|a, b| a ^ b)?,
+            Opcode::BitNot(ty) => stack.unary(|a| ty.truncate(!a))?,
+            Opcode::Shl(ty) => {
+                stack.binary(|a, b| ty.truncate(a << shift_amount(ty, b)))?;
+            }
+            Opcode::Shr(ty) => stack.binary(|a, b| {
+                // Shifting the exact value keeps the sign for signed types.
+                ty.truncate((ty.value_of(a) >> shift_amount(ty, b)) as u64)
+            })?,
+
+            Opcode::Eq => stack.binary(|a, b| u64::from(a == b))?,
+            Opcode::Ne => stack.binary(|a, b| u64::from(a != b))?,
+            Opcode::Lt(ty) => stack.compare(ty, |a, b| a < b)?,
+            Opcode::Le(ty) => stack.compare(ty, |a, b| a <= b)?,
+            Opcode::Gt(ty) => stack.compare(ty, |a, b| a > b)?,
+            Opcode::Ge(ty) => stack.compare(ty, |a, b| a >= b)?,
+            Opcode::Not => stack.unary(|a| u64::from(a == 0))?,
+
+            Opcode::Cast { from, to } => stack.unary(|a| to.truncate(from.value_of(a) as u64))?,
+
+            Opcode::Jump(target) => pc = target as usize,
+            Opcode::JumpIfTrue(target) => {
+                if stack.pop()? != 0 {
+                    pc = target as usize;
                 }
-                stack.push(Value::Int(a.wrapping_div(b)));
-                pc += 1;
-            }
-            Opcode::Rem => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                if b == 0 {
-                    return Err(VmError::DivisionByZero);
-                }
-                stack.push(Value::Int(a.wrapping_rem(b)));
-                pc += 1;
-            }
-
-            Opcode::Eq => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Bool(a == b));
-                pc += 1;
-            }
-            Opcode::Ne => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Bool(a != b));
-                pc += 1;
-            }
-            Opcode::Lt => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Bool(a < b));
-                pc += 1;
-            }
-            Opcode::Le => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Bool(a <= b));
-                pc += 1;
-            }
-            Opcode::Gt => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Bool(a > b));
-                pc += 1;
-            }
-            Opcode::Ge => {
-                let (a, b) = pop_two_ints(&mut stack)?;
-                stack.push(Value::Bool(a >= b));
-                pc += 1;
-            }
-
-            Opcode::And => {
-                let b = pop_bool(&mut stack)?;
-                let a = pop_bool(&mut stack)?;
-                stack.push(Value::Bool(a && b));
-                pc += 1;
-            }
-            Opcode::Or => {
-                let b = pop_bool(&mut stack)?;
-                let a = pop_bool(&mut stack)?;
-                stack.push(Value::Bool(a || b));
-                pc += 1;
-            }
-            Opcode::Not => {
-                let a = pop_bool(&mut stack)?;
-                stack.push(Value::Bool(!a));
-                pc += 1;
-            }
-
-            Opcode::Jump(target) => {
-                pc = target as usize;
             }
             Opcode::JumpIfFalse(target) => {
-                let cond = pop_bool(&mut stack)?;
-                pc = if cond { pc + 1 } else { target as usize };
+                if stack.pop()? == 0 {
+                    pc = target as usize;
+                }
             }
 
-            Opcode::Dup => {
-                let v = *stack.last().ok_or(VmError::StackUnderflow)?;
-                stack.push(v);
-                pc += 1;
-            }
-            Opcode::Pop => {
-                pop(&mut stack)?;
-                pc += 1;
-            }
-
-            Opcode::Return => {
-                return pop(&mut stack);
-            }
+            Opcode::Trap(kind) => return Err(VmError::Trap(kind)),
+            Opcode::Return => return stack.pop(),
         }
     }
 }
 
-fn pop(stack: &mut Vec<Value>) -> Result<Value, VmError> {
-    stack.pop().ok_or(VmError::StackUnderflow)
+fn shift_amount(ty: IntType, word: u64) -> u32 {
+    (word as u32) & (ty.bits() - 1)
 }
 
-fn pop_int(stack: &mut Vec<Value>) -> Result<i64, VmError> {
-    pop(stack)?.as_int().ok_or(VmError::TypeMismatch)
-}
+#[derive(Default)]
+struct Stack(Vec<u64>);
 
-fn pop_bool(stack: &mut Vec<Value>) -> Result<bool, VmError> {
-    pop(stack)?.as_bool().ok_or(VmError::TypeMismatch)
-}
+impl Stack {
+    fn push(&mut self, word: u64) {
+        self.0.push(word);
+    }
 
-fn pop_two_ints(stack: &mut Vec<Value>) -> Result<(i64, i64), VmError> {
-    let b = pop_int(stack)?;
-    let a = pop_int(stack)?;
-    Ok((a, b))
+    fn pop(&mut self) -> Result<u64, VmError> {
+        self.0.pop().ok_or(VmError::StackUnderflow)
+    }
+
+    fn unary(&mut self, op: impl FnOnce(u64) -> u64) -> Result<(), VmError> {
+        let a = self.pop()?;
+        self.push(op(a));
+        Ok(())
+    }
+
+    fn binary(&mut self, op: impl FnOnce(u64, u64) -> u64) -> Result<(), VmError> {
+        let b = self.pop()?;
+        let a = self.pop()?;
+        self.push(op(a, b));
+        Ok(())
+    }
+
+    fn compare(&mut self, ty: IntType, op: impl FnOnce(i128, i128) -> bool) -> Result<(), VmError> {
+        self.binary(|a, b| u64::from(op(ty.value_of(a), ty.value_of(b))))
+    }
+
+    /// Computes in 128 bits, where the only failing divisor is zero.
+    fn divide(
+        &mut self,
+        ty: IntType,
+        op: impl FnOnce(i128, i128) -> Option<i128>,
+    ) -> Result<(), VmError> {
+        let b = self.pop()?;
+        let a = self.pop()?;
+        let exact = op(ty.value_of(a), ty.value_of(b)).ok_or(VmError::DivisionByZero)?;
+        self.push(ty.truncate(exact as u64));
+        Ok(())
+    }
+
+    fn overflowing(
+        &mut self,
+        ty: IntType,
+        wrapping: impl FnOnce(u64, u64) -> u64,
+        exact: impl FnOnce(i128, i128) -> Option<i128>,
+    ) -> Result<(), VmError> {
+        let b = self.pop()?;
+        let a = self.pop()?;
+        let wrapped = ty.truncate(wrapping(a, b));
+        // `u64::MAX * u64::MAX` does not fit `i128`; `None` is an overflow too.
+        let fits = exact(ty.value_of(a), ty.value_of(b)) == Some(ty.value_of(wrapped));
+        self.push(wrapped);
+        self.push(u64::from(!fits));
+        Ok(())
+    }
 }
