@@ -17,8 +17,12 @@
 //! this phase isn't scoped to answer. Missing driver + no `--no-layer2`
 //! is a hard, clearly-worded error instead.
 
+use std::io::BufReader;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
+
+use cargo_metadata::Message;
+use ferrox_runtime::embed::{self, PatchError};
 
 use crate::cli::BuildArgs;
 use crate::error::FerroxError;
@@ -64,7 +68,14 @@ pub fn run(args: &BuildArgs) -> Result<(), FerroxError> {
         cmd.env("RUSTC_WORKSPACE_WRAPPER", &driver_path);
     }
 
-    let status = cmd.status().map_err(FerroxError::Spawn)?;
+    // Capture cargo's JSON on stdout to learn the built artifact paths, while
+    // letting it render diagnostics and progress to our inherited stderr.
+    cmd.arg("--message-format=json-render-diagnostics");
+    cmd.stdout(Stdio::piped());
+
+    let mut child = cmd.spawn().map_err(FerroxError::Spawn)?;
+    let executables = collect_executables(&mut child)?;
+    let status = child.wait().map_err(FerroxError::Spawn)?;
     if !status.success() {
         let detail = match status.code() {
             Some(code) => format!("exit code {code}"),
@@ -73,13 +84,68 @@ pub fn run(args: &BuildArgs) -> Result<(), FerroxError> {
         return Err(FerroxError::CargoBuildFailed { detail });
     }
 
-    eprintln!(
-        "ferrox: build succeeded. NOTE: post-link checksum patching is not \
-         yet implemented (tracked gap, see docs/THREAT_MODEL.md's Layer 3 \
-         section) -- ferrox-runtime's checksum thread is still running in \
-         trust-on-first-run mode for this binary."
-    );
+    patch_checksums(&executables)?;
 
+    Ok(())
+}
+
+/// Reads cargo's streamed JSON messages and returns the executable artifacts
+/// it reported (the built binaries).
+fn collect_executables(child: &mut std::process::Child) -> Result<Vec<PathBuf>, FerroxError> {
+    let stdout = child.stdout.take().ok_or_else(|| {
+        FerroxError::ArtifactStream(std::io::Error::other("cargo stdout missing"))
+    })?;
+    let reader = BufReader::new(stdout);
+
+    let mut executables = Vec::new();
+    for message in Message::parse_stream(reader) {
+        let message = message.map_err(FerroxError::ArtifactStream)?;
+        if let Message::CompilerArtifact(artifact) = message {
+            if let Some(path) = artifact.executable {
+                executables.push(path.into_std_path_buf());
+            }
+        }
+    }
+    Ok(executables)
+}
+
+/// Embeds the post-link checksum into each built binary that carries the slot.
+/// A binary without the slot (one that does not link `ferrox-runtime`, e.g. a
+/// Layer 1/2-only build) is reported and skipped, not treated as an error.
+fn patch_checksums(executables: &[PathBuf]) -> Result<(), FerroxError> {
+    for exe in executables {
+        let display = exe.display().to_string();
+        let mut bytes = std::fs::read(exe).map_err(|source| FerroxError::ArtifactRead {
+            artifact: display.clone(),
+            source,
+        })?;
+
+        match embed::patch(&mut bytes) {
+            Ok(outcome) => {
+                std::fs::write(exe, &bytes).map_err(|source| FerroxError::ArtifactWrite {
+                    artifact: display.clone(),
+                    source,
+                })?;
+                eprintln!(
+                    "ferrox: embedded Layer 3 checksum into {display} \
+                     (code hash {:#018x})",
+                    outcome.expected_hash
+                );
+            }
+            Err(PatchError::SlotNotFound) => {
+                eprintln!(
+                    "ferrox: {display} has no checksum slot (ferrox-runtime not \
+                     linked) -- skipping post-link patching for it."
+                );
+            }
+            Err(other) => {
+                return Err(FerroxError::ChecksumPatchFailed {
+                    artifact: display,
+                    detail: format!("{other:?}"),
+                });
+            }
+        }
+    }
     Ok(())
 }
 

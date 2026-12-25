@@ -37,6 +37,24 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
   modifier) so a `#[vm]` function's crate links the interpreter even though its
   source never names it.
 
+- **Post-link checksum embedding (Layer 3).** `cargo ferrox build` now hashes
+  each built binary's `.text` section after linking and patches the value into
+  a reserved slot in read-only data (`ferrox-runtime::embed`). At startup the
+  runtime re-reads its own file and compares, so a binary **statically patched
+  before it ran** is detected -- the gap the in-memory trust-on-first-run check
+  could not close. The slot sits outside the hashed region, so patching it does
+  not disturb the hash. An end-to-end test builds, patches, tampers, and
+  confirms detection on Windows.
+- **Call-return-edge flattening (Layer 2).** Control-flow flattening now routes
+  a protected function's `Call` return edges through the dispatcher too, so
+  even a body whose only control flow is a chain of calls is flattened. Ferrox's
+  own injected marker calls are left alone, so genuinely straight-line bodies
+  are still untouched.
+- **Second Linux anti-debug check.** `anti_debug::linux::check_tracer_pid`
+  reads `/proc/self/status`'s `TracerPid` field -- a passive detection that,
+  unlike the `PTRACE_TRACEME` probe, does not perturb the process's trace
+  state. The field parser is unit-tested on every platform.
+
 ### Fixed
 - Windows: the runtime checksum covered writable data, so every protected
   program reported itself as tampered within seconds. It now covers only the

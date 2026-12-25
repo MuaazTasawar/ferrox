@@ -15,3 +15,6 @@ path = "src/main.rs"
 clap.workspace = true
 cargo_metadata.workspace = true
 thiserror.workspace = true
+# Reused only for `embed` (the post-link checksum slot layout + patcher), so
+# the CLI and the runtime agree on the format by construction.
+ferrox-runtime = { path = "../ferrox-runtime" }

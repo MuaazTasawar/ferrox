@@ -41,4 +41,24 @@ pub enum FerroxError {
 
     #[error("ferrox: could not determine ferrox's own workspace root: {0}")]
     OwnWorkspaceRoot(#[source] cargo_metadata::Error),
+
+    #[error("ferrox: failed to read cargo's build output: {0}")]
+    ArtifactStream(#[source] std::io::Error),
+
+    #[error("ferrox: failed to read built artifact {artifact} for checksum patching: {source}")]
+    ArtifactRead {
+        artifact: String,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("ferrox: failed to write patched artifact {artifact}: {source}")]
+    ArtifactWrite {
+        artifact: String,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("ferrox: could not embed the checksum into {artifact}: {detail}")]
+    ChecksumPatchFailed { artifact: String, detail: String },
 }

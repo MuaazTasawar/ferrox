@@ -8,7 +8,10 @@
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-const BRANCHING_FUNCTIONS: [&str; 5] = [
+const BRANCHING_FUNCTIONS: [&str; 6] = [
+    // `protected_calls` has no branches -- only a chain of helper calls -- so
+    // it exercises Phase 10h's call-return-edge flattening specifically.
+    "protected_calls",
     "protected_classify",
     "protected_nested_loop",
     "protected_match",

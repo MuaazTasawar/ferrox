@@ -1,32 +1,77 @@
 //! Layer 3's self-checksum / anti-tamper thread (F1.4, F1.5).
 //!
-//! ## Known limitation (documented honestly, see docs/THREAT_MODEL.md)
-//! Production self-checksumming binaries embed a hash computed *after*
-//! final linking, patched into the binary post-build (since the hash of a
-//! section depends on bytes that do not exist until the binary is fully
-//! linked -- a classic chicken-and-egg problem). That post-link patching
-//! step is **not yet implemented** -- it belongs in `ferrox-cli`'s build
-//! orchestration (Phase 5) as a post-process step over the compiled
-//! artifact.
+//! ## Two complementary checks
+//! **In-memory, trust-on-first-run (TOFU):** the baseline hash is computed
+//! from the *running* process's own code region the first time `start()`
+//! runs, then compared on each subsequent tick. This defeats a debugger that
+//! attaches *after* the process starts and patches a check in place.
 //!
-//! This phase ships the trust-on-first-run (TOFU) interim instead: the
-//! baseline hash is computed from the *running* process's own code region
-//! the first time `start()` runs, then compared against on each
-//! subsequent tick. This still defeats a very common attack shape -- a
-//! debugger attaching *after* the process starts and patching a check in
-//! place -- but it does not defeat an attacker who statically patches the
-//! binary before it ever runs (the baseline would simply reflect the
-//! already-patched bytes). docs/THREAT_MODEL.md states this plainly.
+//! **On-disk, post-link embedded (Phase 10h):** a hash computed *after* final
+//! linking is patched into a slot in read-only data (see [`crate::embed`]) by
+//! `ferrox-cli`'s post-link step. At startup `verify_embedded_checksum`
+//! re-reads this binary's own file and compares its `.text` hash to that
+//! embedded value, so a binary **statically patched before it ever ran** --
+//! the case TOFU cannot catch, since its baseline would reflect the already
+//! patched bytes -- is detected. A binary that was not patched by the CLI
+//! leaves the slot dormant and relies on TOFU alone. Neither check defeats an
+//! attacker who patches *both* the code and the embedded/baseline hash;
+//! docs/THREAT_MODEL.md states that boundary plainly.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Once;
 use std::thread;
 use std::time::Duration;
 
-use crate::mark_tampered;
+use crate::{embed, mark_tampered};
 
 static BASELINE_HASH: AtomicU64 = AtomicU64::new(0);
 static BASELINE_INIT: Once = Once::new();
+
+/// The post-link checksum slot (Phase 10h). Lives in read-only data, outside
+/// the hashed `.text` section. Left unpatched (flag `0`) it does nothing;
+/// `ferrox-cli`'s post-link patcher rewrites it with this binary's code hash.
+/// `#[used]` plus the volatile read in [`embedded_expected`] keep the linker
+/// from discarding it and keep the optimizer from folding away the pre-patch
+/// (all-zero) value it would otherwise see at compile time.
+#[used]
+static FERROX_CHECKSUM_SLOT: [u8; embed::SLOT_LEN] = embed::initial_slot();
+
+/// The embedded expected hash, or `None` if this binary was never patched (so
+/// the check stays dormant and the trust-on-first-run baseline is used alone).
+fn embedded_expected() -> Option<u64> {
+    // Volatile read: the patcher edits these bytes after codegen, so the
+    // compiler must not assume the static's compile-time contents.
+    let slot = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(FERROX_CHECKSUM_SLOT)) };
+    if slot.get(embed::FLAG_OFFSET).copied()? != 1 {
+        return None;
+    }
+    let bytes = slot.get(embed::HASH_OFFSET..embed::HASH_OFFSET + 8)?;
+    Some(u64::from_le_bytes(bytes.try_into().ok()?))
+}
+
+/// Hashes this process's own executable file's `.text` section from disk, to
+/// compare against [`embedded_expected`]. Reading the file (rather than the
+/// loaded image) is what makes the runtime agree with the build-time patcher
+/// by construction.
+fn on_disk_code_hash() -> Option<u64> {
+    let exe = std::env::current_exe().ok()?;
+    let bytes = std::fs::read(exe).ok()?;
+    embed::hash_text(&bytes)
+}
+
+/// Compares the on-disk code hash against the embedded expectation once, at
+/// startup. A static patch applied before the process launched shows up here
+/// as a mismatch. Dormant (does nothing) on an unpatched binary or if the exe
+/// cannot be read -- never a false positive, never a panic (NF6).
+fn verify_embedded_checksum() {
+    if let Some(expected) = embedded_expected() {
+        if let Some(actual) = on_disk_code_hash() {
+            if actual != expected {
+                mark_tampered();
+            }
+        }
+    }
+}
 
 /// FNV-1a 64-bit hash. Chosen over a cryptographic hash deliberately
 /// (NF12, minimal dependency footprint): this is a tamper-evidence
@@ -222,6 +267,11 @@ fn hash_own_code_region() -> Option<u64> {
 /// spirit of F1.7) only spawns the thread once.
 pub fn start() {
     BASELINE_INIT.call_once(|| {
+        // Static-tamper check (Phase 10h): compare the on-disk code hash to
+        // the post-link-embedded expectation. Independent of the in-memory
+        // trust-on-first-run baseline below, which catches runtime patching.
+        verify_embedded_checksum();
+
         if let Some(hash) = hash_own_code_region() {
             BASELINE_HASH.store(hash, Ordering::SeqCst);
             spawn_watch_thread();
@@ -276,6 +326,25 @@ fn rand_fraction() -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_checksum_is_dormant_on_an_unpatched_binary() {
+        // The test binary is built by plain `cargo`, never patched by the CLI,
+        // so the slot's flag is still 0 and the embedded check must opt out
+        // (returning None) rather than fire a false positive.
+        assert_eq!(embedded_expected(), None);
+    }
+
+    #[test]
+    fn verify_embedded_checksum_never_false_positives_when_unpatched() {
+        // Must not mark tamper on this unpatched binary. (Runs in the same
+        // process as other tests; it only ever *sets* the flag, so asserting
+        // it stays false here is not reliable across tests -- instead assert
+        // the function simply returns without panicking and without an
+        // embedded expectation to compare.)
+        verify_embedded_checksum();
+        assert_eq!(embedded_expected(), None);
+    }
 
     #[test]
     fn fnv1a_is_deterministic_and_sensitive_to_input() {

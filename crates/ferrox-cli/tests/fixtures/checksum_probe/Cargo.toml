@@ -1,0 +1,20 @@
+# Standalone probe (own empty [workspace]) built by `tests/checksum_embed.rs`
+# with plain cargo, then patched by `embed::patch` and run, to prove the
+# post-link checksum detects a statically-tampered binary. It links
+# ferrox-runtime so the checksum slot is present; calling `start()` references
+# the slot (keeping the linker from dropping it) and runs the embedded check
+# synchronously before `main` inspects the result.
+[package]
+name = "checksum-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "checksum-probe"
+path = "src/main.rs"
+
+[dependencies]
+ferrox-runtime = { path = "../../../../ferrox-runtime" }

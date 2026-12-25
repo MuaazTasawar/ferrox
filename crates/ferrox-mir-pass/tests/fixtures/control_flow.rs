@@ -36,7 +36,32 @@ impl Drop for CountsDrops<'_> {
     }
 }
 
+// Non-protected helpers kept as real calls, so `protected_calls` below is a
+// run of Call terminators joined only by return edges -- the case Phase 10h's
+// call-flattening targets (before it, such a body had no branch to hide and
+// was left untouched).
+#[inline(never)]
+fn helper_add(x: i64) -> i64 {
+    x.wrapping_add(1)
+}
+
+#[inline(never)]
+fn helper_double(x: i64) -> i64 {
+    x.wrapping_mul(2)
+}
+
+#[inline(never)]
+fn helper_combine(a: i64, b: i64) -> i64 {
+    a.wrapping_sub(b)
+}
+
 twins! {
+    fn protected_calls / plain_calls(x: i64) -> i64 {
+        let a = helper_add(x);
+        let b = helper_double(a);
+        helper_combine(a, b)
+    }
+
     fn protected_classify / plain_classify(n: i32) -> &'static str {
         if n < 0 {
             "negative"
@@ -104,10 +129,14 @@ twins! {
     }
 }
 
+// Only the (skipped) marker call and a branch-free, call-free body: nothing
+// for either edge- or call-flattening to touch, so the pass must leave it
+// alone. `^` lowers to a plain BitXor with no overflow-check branch and no
+// function call, unlike `wrapping_mul`, which is a real call at opt-level 0.
 #[inline(never)]
 fn protected_straight_line(a: i32) -> i32 {
     __ferrox_protect_marker();
-    a.wrapping_mul(3)
+    a ^ 0x55
 }
 
 #[inline(never)]
@@ -122,6 +151,11 @@ fn virtual_abs(x: i64) -> i64 {
 
 fn main() {
     for n in -20..=20 {
+        assert_eq!(
+            protected_calls(i64::from(n)),
+            plain_calls(i64::from(n)),
+            "calls({n})"
+        );
         assert_eq!(protected_classify(n), plain_classify(n), "classify({n})");
         assert_eq!(protected_match(n), plain_match(n), "match({n})");
         assert_eq!(
@@ -136,7 +170,7 @@ fn main() {
         assert_eq!(protected_early_exit(text), plain_early_exit(text), "{text:?}");
     }
 
-    assert_eq!(protected_straight_line(5), 15);
+    assert_eq!(protected_straight_line(5), 5 ^ 0x55);
 
     // Drops must run exactly once, on the normal path and while unwinding.
     std::panic::set_hook(Box::new(|_| {}));

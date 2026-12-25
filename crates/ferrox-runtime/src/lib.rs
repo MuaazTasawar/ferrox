@@ -10,6 +10,7 @@
 
 pub mod anti_debug;
 pub mod checksum;
+pub mod embed;
 pub mod panic_hook;
 
 use std::sync::atomic::{AtomicBool, Ordering};
