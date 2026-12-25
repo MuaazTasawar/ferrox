@@ -55,6 +55,14 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
   unlike the `PTRACE_TRACEME` probe, does not perturb the process's trace
   state. The field parser is unit-tested on every platform.
 
+- **`cargo ferrox build` works outside Ferrox's own repo.** The driver is now
+  found via `FERROX_MIR_DRIVER`, then next to the `cargo-ferrox` binary, then
+  the dev workspace -- a missing driver lists every path searched. The build is
+  pinned to the driver's nightly toolchain via `RUSTUP_TOOLCHAIN` (overridable
+  with `--toolchain` / `FERROX_TOOLCHAIN`) so the wrapped `rustc` matches the
+  driver's `rustc_driver`, and `--manifest-path` lets the target project live
+  anywhere.
+
 ### Fixed
 - Windows: the runtime checksum covered writable data, so every protected
   program reported itself as tampered within seconds. It now covers only the

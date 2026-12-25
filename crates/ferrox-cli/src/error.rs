@@ -32,15 +32,15 @@ pub enum FerroxError {
     CargoBuildFailed { detail: String },
 
     #[error(
-        "ferrox: Layer 2 (MIR flattening) driver not found at {expected_path}. \
-         Build it first with: cargo build -p ferrox-mir-pass --bin ferrox-mir-driver \
-         (requires the pinned nightly toolchain -- see rust-toolchain.toml). \
+        "ferrox: Layer 2 (MIR flattening) driver `ferrox-mir-driver` not found. Searched:\n\
+         {searched}\n\
+         Point at it with the FERROX_MIR_DRIVER environment variable, install it \
+         next to `cargo-ferrox`, or build it with: \
+         cargo build -p ferrox-mir-pass --bin ferrox-mir-driver (requires the pinned \
+         nightly toolchain -- see rust-toolchain.toml). \
          Re-run with --no-layer2 to build without MIR flattening instead."
     )]
-    DriverNotFound { expected_path: String },
-
-    #[error("ferrox: could not determine ferrox's own workspace root: {0}")]
-    OwnWorkspaceRoot(#[source] cargo_metadata::Error),
+    DriverNotFound { searched: String },
 
     #[error("ferrox: failed to read cargo's build output: {0}")]
     ArtifactStream(#[source] std::io::Error),

@@ -49,6 +49,19 @@ pub struct BuildArgs {
     /// user always knows which protection level they actually got.
     #[arg(long)]
     pub no_layer2: bool,
+
+    /// Path to the target project's `Cargo.toml` (passed through to both
+    /// `cargo metadata` and `cargo build`). Defaults to the current
+    /// directory's manifest, so you can also just `cd` into the project.
+    #[arg(long)]
+    pub manifest_path: Option<String>,
+
+    /// Rustup toolchain to build the Layer 2 pass under. The nightly driver
+    /// links a specific `rustc_driver`, so the build's compiler must be that
+    /// same toolchain. Defaults to the pinned nightly baked into this CLI (or
+    /// `FERROX_TOOLCHAIN`). Ignored with `--no-layer2`.
+    #[arg(long)]
+    pub toolchain: Option<String>,
 }
 
 #[cfg(test)]
@@ -64,6 +77,8 @@ mod tests {
         assert!(!args.deterministic);
         assert!(args.seed.is_none());
         assert!(!args.no_layer2);
+        assert!(args.manifest_path.is_none());
+        assert!(args.toolchain.is_none());
     }
 
     #[test]
@@ -78,6 +93,10 @@ mod tests {
             "--seed",
             "42",
             "--no-layer2",
+            "--manifest-path",
+            "/proj/Cargo.toml",
+            "--toolchain",
+            "nightly-2026-09-01",
         ]);
         let Commands::Build(args) = cli.command;
         assert!(args.release);
@@ -85,5 +104,7 @@ mod tests {
         assert!(args.deterministic);
         assert_eq!(args.seed, Some(42));
         assert!(args.no_layer2);
+        assert_eq!(args.manifest_path.as_deref(), Some("/proj/Cargo.toml"));
+        assert_eq!(args.toolchain.as_deref(), Some("nightly-2026-09-01"));
     }
 }
