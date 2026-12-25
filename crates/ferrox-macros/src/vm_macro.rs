@@ -7,7 +7,8 @@
 //! independently (see `ferrox_runtime::__ferrox_vm_marker`'s doc comment
 //! for why a dedicated marker rather than a shared, parameterized one).
 //!
-//! A crate using `#[ferrox::vm]` must depend on `ferrox-runtime` directly,
+//! A crate using `#[ferrox::vm]` must also depend on `ferrox-vm` (the driver
+//! links its interpreter into the build) and on `ferrox-runtime` directly,
 //! same convention as `enc!` and `#[protect]` (the expansion emits an
 //! absolute path, `::ferrox_runtime::...`).
 //!

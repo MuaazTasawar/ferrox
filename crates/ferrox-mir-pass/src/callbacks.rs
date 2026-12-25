@@ -4,10 +4,9 @@
 //! `flatten::maybe_flatten` runs on every function body the compiler
 //! optimizes.
 //!
-//! `vm_lower::compile` then runs on the (possibly flattened) body of every
-//! `#[ferrox::vm]` function. The bytecode is not used yet: replacing the
-//! function's body with a call into the interpreter is step 10g, so the body
-//! handed back to the compiler is unchanged by this call.
+//! `vm_lower::virtualize` then runs on the (possibly flattened) body of every
+//! `#[ferrox::vm]` function, replacing it with a call into the `ferrox-vm`
+//! interpreter over the function's sealed bytecode (step 10g).
 //!
 //! API notes, corrected against this nightly's real compiler errors:
 //! - The provider field is `providers.queries.optimized_mir`, not
@@ -44,7 +43,7 @@ impl Callbacks for FerroxCallbacks {
 /// Our replacement for the default `optimized_mir` provider: calls the
 /// real default provider first (via `DEFAULT_QUERY_PROVIDERS`, so we
 /// start from a fully-optimized body, same as the default pipeline),
-/// runs `flatten::maybe_flatten` on the result, then `vm_lower::compile` on
+/// runs `flatten::maybe_flatten` on the result, then `vm_lower::virtualize` on
 /// whatever that produced, before handing the body back.
 fn ferrox_optimized_mir<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> &'tcx Body<'tcx> {
     let body = (DEFAULT_QUERY_PROVIDERS.queries.optimized_mir)(tcx, def_id);
@@ -55,7 +54,6 @@ fn ferrox_optimized_mir<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> &'tcx Bo
     // starting point for proving the transform logic.
     let mut owned = body.clone();
     flatten::maybe_flatten(tcx, &mut owned);
-    // Result unused until step 10g; see the module docs.
-    let _ = vm_lower::compile(tcx, &owned);
+    vm_lower::virtualize(tcx, &mut owned);
     tcx.arena.alloc(owned)
 }

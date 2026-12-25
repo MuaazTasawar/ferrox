@@ -1,0 +1,19 @@
+# Standalone crate (own empty [workspace]) built by `tests/virtualize.rs`
+# through `ferrox-mir-driver`, to prove a real virtualized binary runs. It
+# depends on `ferrox-vm` so the driver can link the interpreter in; its source
+# never names the crate (the driver force-loads it). Local markers avoid a
+# dependency on the proc-macro crates, keeping this build small.
+[package]
+name = "virtualize-crate"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "virtualize-crate"
+path = "src/main.rs"
+
+[dependencies]
+ferrox-vm = { path = "../../../../ferrox-vm" }

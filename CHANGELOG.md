@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to Ferrox are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -23,6 +23,19 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
   64 bits, `bool`, `char`, casts, overflow and division checks, and any
   control flow. Tested against native execution. The bytecode does not replace
   the native code yet.
+
+- `#[ferrox::vm]` functions are now **virtualized**: the compiler replaces the
+  whole function body with a call into the `ferrox-vm` interpreter over the
+  function's bytecode, so the real logic no longer appears as native
+  instructions. A crate using `#[ferrox::vm]` must add `ferrox-vm` as a
+  dependency; a marked function that cannot be lowered is left native and
+  reported under `FERROX_MIR_DEBUG=1`.
+- The embedded bytecode is sealed with a fresh key on every build (RC4, keyed
+  per function), so no two builds embed the same blob -- one cracked copy does
+  not transfer to another build.
+- `ferrox-mir-driver` force-loads `ferrox-vm` (via the `--extern force:`
+  modifier) so a `#[vm]` function's crate links the interpreter even though its
+  source never names it.
 
 ### Fixed
 - Windows: the runtime checksum covered writable data, so every protected

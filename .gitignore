@@ -1,4 +1,4 @@
-﻿# Rust
+# Rust
 /target/
 **/target/
 Cargo.lock
@@ -40,3 +40,6 @@ Thumbs.db
 # Env files
 .env
 .env.local
+
+# Lockfile regenerated whenever the virtualize end-to-end test builds its fixture
+crates/ferrox-mir-pass/tests/fixtures/virtualize_crate/Cargo.lock

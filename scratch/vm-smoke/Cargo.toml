@@ -11,3 +11,4 @@ publish = false
 [dependencies]
 ferrox-macros = { path = "../../crates/ferrox-macros" }
 ferrox-runtime = { path = "../../crates/ferrox-runtime" }
+ferrox-vm = { path = "../../crates/ferrox-vm" }
