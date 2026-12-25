@@ -63,6 +63,16 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
   driver's `rustc_driver`, and `--manifest-path` lets the target project live
   anywhere.
 
+- **Red-team harness (`ferrox-redteam`).** Compares a protected binary against
+  its baseline with a disassembly engine and prints a 0-100 scorecard across
+  three dimensions -- cleartext **secret exposure** (a leaked secret caps the
+  verdict at WEAK), **basic-block inflation**, and **cyclomatic-complexity
+  inflation** -- plus size overhead. radare2 (`scripts/analyze.py`) and Ghidra
+  headless (`scripts/ghidra_analyze.py`) engines; exits non-zero on a leaked
+  secret so it can gate CI. The metrics/scoring logic is unit-tested
+  independently of whether a disassembler is installed. `docs/BENCHMARKS.md`
+  documents the methodology and records the measured size overhead.
+
 ### Fixed
 - Windows: the runtime checksum covered writable data, so every protected
   program reported itself as tampered within seconds. It now covers only the

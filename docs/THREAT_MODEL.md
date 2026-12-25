@@ -102,7 +102,17 @@ Filled in after Phase 9.
 
 ### Red-Team Validation
 
-Filled in after Phase 11, with a link to `docs/BENCHMARKS.md`.
+The `ferrox-redteam` harness compares a protected binary against its baseline
+with a disassembly engine (radare2 or Ghidra headless) and scores three
+dimensions: cleartext **secret exposure** (the strongest, most objective
+signal -- a secret that survives in cleartext caps the verdict at `WEAK`),
+**basic-block inflation**, and **cyclomatic-complexity inflation**. The scoring
+is a deliberately simple, explainable 0-100 *sanity signal*, not a claim of
+resistance to a determined analyst.
+
+Reproducible figures and the exact commands are in
+[`docs/BENCHMARKS.md`](BENCHMARKS.md). The scoring logic is unit-tested; the
+engine integration needs radare2/Ghidra installed to run.
 
 ## License and Legitimate-Use Statement (NF10)
 

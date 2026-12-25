@@ -44,3 +44,7 @@ Thumbs.db
 # Lockfile regenerated whenever the virtualize end-to-end test builds its fixture
 crates/ferrox-mir-pass/tests/fixtures/virtualize_crate/Cargo.lock
 crates/ferrox-cli/tests/fixtures/checksum_probe/Cargo.lock
+
+# Python bytecode cache from the red-team analysis scripts
+__pycache__/
+*.pyc

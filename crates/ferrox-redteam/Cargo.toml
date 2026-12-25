@@ -5,8 +5,14 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Ferrox red-team harness: scripted Ghidra/radare2 analysis + scoring. Stub: implemented in Phase 11."
+description = "Ferrox red-team harness: scripted radare2/Ghidra analysis + scoring of protected vs baseline binaries."
 
 [[bin]]
 name = "ferrox-redteam"
 path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde = { workspace = true }
+serde_json.workspace = true
+thiserror.workspace = true
