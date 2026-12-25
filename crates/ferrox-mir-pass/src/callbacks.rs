@@ -1,4 +1,4 @@
-﻿//! `rustc_driver::Callbacks` implementation.
+//! `rustc_driver::Callbacks` implementation.
 //!
 //! Step 7b-i: overrides the `optimized_mir` query provider so
 //! `flatten::maybe_flatten` runs on every function body the compiler

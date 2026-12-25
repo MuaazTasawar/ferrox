@@ -1,4 +1,4 @@
-﻿//! `ferrox-vm` -- Ferrox Layer 4: a small stack-based bytecode ISA and
+//! `ferrox-vm` -- Ferrox Layer 4: a small stack-based bytecode ISA and
 //! interpreter, plus (once Phase 10's lowering lands) a MIR-to-bytecode
 //! pass. See `docs/ARCHITECTURE.md`'s crate table: the interpreter links
 //! into the protected binary; the MIR-to-bytecode compiler does not

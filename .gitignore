@@ -22,6 +22,8 @@ scratch/*.exe
 scratch/*.pdb
 scratch/*.obj
 scratch/*.pdb.lock
+scratch/mir-dump/
+scratch/mir_dump_output*.txt
 
 # Red-team harness scratch output
 crates/ferrox-redteam/scratch/

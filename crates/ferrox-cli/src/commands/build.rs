@@ -1,33 +1,23 @@
-﻿//! `cargo ferrox build` -- orchestrates a build of the target crate.
+//! `cargo ferrox build` -- orchestrates a build of the target crate.
 //!
-//! ## Current scope, stated honestly
-//! `ferrox-mir-pass` (Layer 2, Phase 7) does not exist yet, so this command
-//! cannot inject `rustc_driver` as a custom compiler front-end. What it
-//! DOES do today:
-//! - Resolves the target package via `cargo_metadata`, so `--package`
-//!   behaves like cargo's own `-p` -- validated against the workspace's
-//!   actual member list before shelling out, rather than letting a typo
-//!   fail deep inside a `cargo build` subprocess with a less helpful error.
-//! - Implements NF8's `--deterministic`/`--seed` flags for real, by setting
-//!   `FERROX_DETERMINISTIC`/`FERROX_SEED` on the **child** `cargo build`
-//!   process's environment only (never this process's own environment --
-//!   same reasoning as `ferrox-keygen`'s pure-core/env-wrapper split: it
-//!   keeps the behavior testable and avoids mutating shared state). Any
-//!   crate in the build graph whose `build.rs` calls `ferrox_keygen::run()`
-//!   picks these up automatically.
-//! - Shells out to a normal `cargo build`.
+//! ## Step 7f-ii: Layer 2 wiring
+//! Locates `ferrox-mir-driver`'s compiled binary in *ferrox's own*
+//! workspace `target/` directory (not the target crate's -- these are
+//! different workspaces, since the target crate being protected is not
+//! part of the Ferrox workspace itself), and sets
+//! `RUSTC_WORKSPACE_WRAPPER` on the child `cargo build` process so every
+//! crate in the target's build graph is compiled through it. Functions
+//! not marked `#[ferrox::protect]` are untouched by the wrapper (see
+//! `ferrox-mir-pass`'s `is_protected` gate, Phase 8) -- this is safe to
+//! apply workspace-wide for the target crate's own build.
 //!
-//! ## Known gap, stated honestly (post-link checksum patching)
-//! `ferrox-runtime`'s checksum thread (Phase 4) uses a trust-on-first-run
-//! baseline specifically because a true build-time-embedded checksum needs
-//! a post-link patching step over the compiled binary: rewriting a
-//! placeholder constant with the real hash of the final linked artifact.
-//! That requires binary-format parsing (ELF on Linux, PE on Windows) to
-//! locate the placeholder -- a new dependency (e.g. the `object` crate) not
-//! yet pulled into this workspace. **Not implemented by this phase.**
-//! Flagged here explicitly, and in `docs/THREAT_MODEL.md`'s Layer 3
-//! section, as a tracked gap rather than silently dropped.
+//! The driver is **not** auto-built if missing: building a nightly-only
+//! binary from this stable-toolchain process opens questions (which
+//! nightly, does the user have it installed, do we silently install one)
+//! this phase isn't scoped to answer. Missing driver + no `--no-layer2`
+//! is a hard, clearly-worded error instead.
 
+use std::path::PathBuf;
 use std::process::Command;
 
 use crate::cli::BuildArgs;
@@ -44,12 +34,6 @@ pub fn run(args: &BuildArgs) -> Result<(), FerroxError> {
         return Err(FerroxError::SeedWithoutDeterministic);
     }
 
-    eprintln!(
-        "ferrox: building package `{target_package}` (ferrox-mir-pass not yet \
-         wired in -- see Phase 7; this build currently applies only whatever \
-         Layer 1/3 calls the target crate's own code makes)"
-    );
-
     let mut cmd = Command::new("cargo");
     cmd.arg("build");
 
@@ -63,6 +47,21 @@ pub fn run(args: &BuildArgs) -> Result<(), FerroxError> {
         if let Some(seed) = args.seed {
             cmd.env("FERROX_SEED", seed.to_string());
         }
+    }
+
+    if args.no_layer2 {
+        eprintln!(
+            "ferrox: building package `{target_package}` with --no-layer2 -- \
+             Layer 1/3 only, no MIR control-flow flattening"
+        );
+    } else {
+        let driver_path = find_mir_driver()?;
+        eprintln!(
+            "ferrox: building package `{target_package}` with Layer 2 (MIR \
+             flattening) via driver at {}",
+            driver_path.display()
+        );
+        cmd.env("RUSTC_WORKSPACE_WRAPPER", &driver_path);
     }
 
     let status = cmd.status().map_err(FerroxError::Spawn)?;
@@ -84,11 +83,43 @@ pub fn run(args: &BuildArgs) -> Result<(), FerroxError> {
     Ok(())
 }
 
+/// Locates `ferrox-mir-driver`'s compiled binary inside *ferrox's own*
+/// workspace target directory, by asking `cargo_metadata` for metadata
+/// rooted at this crate's own `CARGO_MANIFEST_DIR` (compiled into the
+/// `ferrox-cli` binary at build time via `env!`) rather than the current
+/// directory, which may be the target crate's own project instead.
+fn find_mir_driver() -> Result<PathBuf, FerroxError> {
+    let own_manifest_dir = env!("CARGO_MANIFEST_DIR");
+    let own_metadata = cargo_metadata::MetadataCommand::new()
+        .manifest_path(PathBuf::from(own_manifest_dir).join("Cargo.toml"))
+        .exec()
+        .map_err(FerroxError::OwnWorkspaceRoot)?;
+
+    let exe_name = if cfg!(windows) {
+        "ferrox-mir-driver.exe"
+    } else {
+        "ferrox-mir-driver"
+    };
+    let candidate = own_metadata
+        .workspace_root
+        .as_std_path()
+        .join("target")
+        .join("debug")
+        .join(exe_name);
+
+    if candidate.exists() {
+        Ok(candidate)
+    } else {
+        Err(FerroxError::DriverNotFound {
+            expected_path: candidate.display().to_string(),
+        })
+    }
+}
+
 /// Resolves which package to build: `--package <name>` if given (validated
 /// against the workspace's actual member list), the workspace's sole
 /// member if there is exactly one and none was named, or an explicit
-/// "ambiguous, pass --package" error if the workspace has multiple
-/// members and none was named.
+/// "ambiguous, pass --package" error otherwise.
 fn resolve_package(
     metadata: &cargo_metadata::Metadata,
     requested: Option<&str>,
@@ -124,10 +155,6 @@ fn resolve_package(
 mod tests {
     use super::*;
 
-    /// Not a mock -- `cargo_metadata::Metadata` has no public constructor,
-    /// so these tests exercise `resolve_package`'s logic against *this*
-    /// real workspace's real metadata, asserting against package names we
-    /// know exist in it (e.g. `ferrox-strings`).
     fn this_workspace_metadata() -> cargo_metadata::Metadata {
         cargo_metadata::MetadataCommand::new()
             .exec()
@@ -146,7 +173,10 @@ mod tests {
         let metadata = this_workspace_metadata();
         let err = resolve_package(&metadata, Some("not-a-real-crate-xyz")).unwrap_err();
         match err {
-            FerroxError::UnknownPackage { requested, available } => {
+            FerroxError::UnknownPackage {
+                requested,
+                available,
+            } => {
                 assert_eq!(requested, "not-a-real-crate-xyz");
                 assert!(available.contains("ferrox-strings"));
             }
@@ -159,5 +189,22 @@ mod tests {
         let metadata = this_workspace_metadata();
         let err = resolve_package(&metadata, None).unwrap_err();
         assert!(matches!(err, FerroxError::AmbiguousPackage { .. }));
+    }
+
+    #[test]
+    fn find_mir_driver_resolves_to_this_real_workspace_target_dir() {
+        // Doesn't assert the driver binary actually exists (that depends
+        // on whether `cargo build -p ferrox-mir-pass --bin
+        // ferrox-mir-driver` has been run on this machine) -- just that
+        // the path construction lands in the right workspace's target
+        // dir, not some other directory.
+        let result = find_mir_driver();
+        let path_str = match &result {
+            Ok(p) => p.display().to_string(),
+            Err(FerroxError::DriverNotFound { expected_path }) => expected_path.clone(),
+            Err(other) => panic!("unexpected error: {other:?}"),
+        };
+        assert!(path_str.contains("ferrox-mir-driver"));
+        assert!(path_str.contains("target"));
     }
 }

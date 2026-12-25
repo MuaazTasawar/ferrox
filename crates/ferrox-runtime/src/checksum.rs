@@ -1,4 +1,4 @@
-﻿//! Layer 3's self-checksum / anti-tamper thread (F1.4, F1.5).
+//! Layer 3's self-checksum / anti-tamper thread (F1.4, F1.5).
 //!
 //! ## Known limitation (documented honestly, see docs/THREAT_MODEL.md)
 //! Production self-checksumming binaries embed a hash computed *after*
@@ -98,23 +98,70 @@ mod locate {
         use windows_sys::Win32::System::ProcessStatus::{GetModuleInformation, MODULEINFO};
         use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-        /// Uses `GetModuleHandleW(None)` to get the main module's base
-        /// address and `GetModuleInformation` to get its size.
+        const IMAGE_SCN_MEM_EXECUTE: u32 = 0x2000_0000;
+        const IMAGE_SCN_MEM_WRITE: u32 = 0x8000_0000;
+        const SECTION_HEADER_LEN: usize = 40;
+
+        fn u16_at(bytes: &[u8], offset: usize) -> Option<u16> {
+            let raw = bytes.get(offset..offset.checked_add(2)?)?;
+            Some(u16::from_le_bytes(raw.try_into().ok()?))
+        }
+
+        fn u32_at(bytes: &[u8], offset: usize) -> Option<u32> {
+            let raw = bytes.get(offset..offset.checked_add(4)?)?;
+            Some(u32::from_le_bytes(raw.try_into().ok()?))
+        }
+
+        /// Finds the first executable, non-writable section in a loaded PE
+        /// image's headers and returns its `(offset, length)` from the image
+        /// base. Returns `None` for anything malformed or out of bounds.
+        pub(crate) fn code_section(headers: &[u8], image_len: usize) -> Option<(usize, usize)> {
+            if headers.get(..2)? != b"MZ" {
+                return None;
+            }
+            let nt = u32_at(headers, 0x3c)? as usize;
+            if headers.get(nt..nt.checked_add(4)?)? != b"PE\0\0" {
+                return None;
+            }
+            let section_count = u16_at(headers, nt + 6)? as usize;
+            let optional_header_len = u16_at(headers, nt + 20)? as usize;
+            let table = nt + 24 + optional_header_len;
+
+            for index in 0..section_count {
+                let section = table + index * SECTION_HEADER_LEN;
+                let characteristics = u32_at(headers, section + 36)?;
+                if characteristics & IMAGE_SCN_MEM_EXECUTE == 0
+                    || characteristics & IMAGE_SCN_MEM_WRITE != 0
+                {
+                    continue;
+                }
+                let len = u32_at(headers, section + 8)? as usize;
+                let offset = u32_at(headers, section + 12)? as usize;
+                if len == 0 || offset.checked_add(len)? > image_len {
+                    return None;
+                }
+                return Some((offset, len));
+            }
+            None
+        }
+
+        /// Locates the main module's code section (`.text`).
         ///
-        /// Simplification, documented: this hashes the entire loaded PE
-        /// image (`.text` + `.rdata` + `.data` + ...), not a `.text`-only
-        /// section-table parse. A precise PE section parse (via
-        /// `IMAGE_NT_HEADERS`) is a documented stretch goal -- arguably
-        /// this simpler approach is *stronger* in practice anyway, since
-        /// it also catches tampering with read-only data.
+        /// Only the code section is covered, never the whole image: `.data`
+        /// holds ordinary mutable statics, so hashing it would report
+        /// tampering as soon as the program changed any of its own state.
         ///
         /// # Safety
-        /// `GetModuleHandleW(null)` and `GetModuleInformation` are
-        /// standard Win32 calls with no preconditions beyond a valid
-        /// process handle (always true for `GetCurrentProcess()`). The
-        /// returned base/size describe this process's own loaded image,
-        /// which remains mapped for the process's lifetime.
+        /// `GetModuleHandleW(null)` and `GetModuleInformation` have no
+        /// preconditions beyond a valid process handle (always true for
+        /// `GetCurrentProcess()`). The returned range lies inside this
+        /// process's own loaded image, in a section mapped readable and
+        /// executable, which stays mapped for the process's lifetime.
         pub unsafe fn own_code_region() -> Option<(*const u8, usize)> {
+            /// The PE headers occupy the image's first page, which the
+            /// loader always maps readable.
+            const HEADER_PAGE_LEN: usize = 4096;
+
             let handle = GetModuleHandleW(std::ptr::null());
             if handle == 0 {
                 return None;
@@ -127,10 +174,14 @@ mod locate {
                 &mut info,
                 std::mem::size_of::<MODULEINFO>() as u32,
             );
-            if ok == 0 {
+            if ok == 0 || info.lpBaseOfDll.is_null() {
                 return None;
             }
-            Some((info.lpBaseOfDll as *const u8, info.SizeOfImage as usize))
+            let base = info.lpBaseOfDll as *const u8;
+            let image_len = info.SizeOfImage as usize;
+            let headers = std::slice::from_raw_parts(base, image_len.min(HEADER_PAGE_LEN));
+            let (offset, len) = code_section(headers, image_len)?;
+            Some((base.add(offset), len))
         }
     }
 }
@@ -247,10 +298,47 @@ mod tests {
         }
     }
 
+    /// Regression test: hashing writable data made every protected program
+    /// report itself as tampered after its first watch-thread tick.
+    #[test]
+    fn writing_to_a_static_does_not_change_the_code_hash() {
+        static MUTABLE_STATE: AtomicU64 = AtomicU64::new(1);
+
+        let before = hash_own_code_region();
+        MUTABLE_STATE.fetch_add(1, Ordering::SeqCst);
+        let after = hash_own_code_region();
+
+        assert_eq!(MUTABLE_STATE.load(Ordering::SeqCst), 2);
+        assert_eq!(before, after);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn code_region_contains_this_crates_functions() {
+        // Safety: see `own_code_region`'s contract.
+        let (ptr, len) = unsafe { own_code_region() }.expect("code section must be found");
+        let start = ptr as usize;
+        let function = hash_own_code_region as *const () as usize;
+        assert!((start..start + len).contains(&function));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn malformed_pe_headers_are_rejected_without_panicking() {
+        use super::locate::windows::code_section;
+
+        assert_eq!(code_section(&[], 4096), None);
+        assert_eq!(code_section(b"MZ", 4096), None);
+
+        let mut bad_nt_offset = vec![0u8; 128];
+        bad_nt_offset[..2].copy_from_slice(b"MZ");
+        bad_nt_offset[0x3c..0x40].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(code_section(&bad_nt_offset, 4096), None);
+    }
+
     #[test]
     fn rand_fraction_is_in_unit_range() {
         let f = rand_fraction();
         assert!((0.0..1.0).contains(&f));
     }
 }
-

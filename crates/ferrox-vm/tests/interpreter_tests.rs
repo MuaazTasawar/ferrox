@@ -1,4 +1,4 @@
-﻿use ferrox_vm::{run, Opcode, Program, Value, VmError};
+use ferrox_vm::{run, Opcode, Program, Value, VmError};
 
 /// `(2 + 3) * 4 == 20` -- straight-line arithmetic, no branches, no
 /// locals. Smallest possible proof the stack discipline is right.

@@ -35,10 +35,14 @@
 //!
 //! No `UnaryOp` support -- negation is expressed as `0 - x`.
 //!
-//! Not yet called from `callbacks.rs` (step 10d) and not unit-testable
-//! (no `cargo test` can construct a real `rustc_middle::mir::Body`
-//! outside an actual compilation session -- same reason `flatten.rs` has
-//! zero tests of its own).
+//! **Known gap (closed in step 10f):** the `#[ferrox::vm]` marker is itself
+//! a `Call` terminator, so every marked function currently bails with
+//! `UnsupportedTerminator`. `tests/driver.rs` pins that behaviour: marked
+//! functions still compile and run correctly, just unvirtualized.
+//!
+//! A real `rustc_middle::mir::Body` only exists inside a compilation
+//! session, so this module is tested by running the driver on fixture
+//! programs (`tests/driver.rs`) rather than by unit tests.
 
 use std::collections::HashMap;
 
@@ -95,10 +99,11 @@ fn build_local_map(body: &Body<'_>) -> HashMap<Local, u32> {
         next_slot += 1;
     }
     for local in body.local_decls.indices() {
-        if !map.contains_key(&local) {
-            map.insert(local, next_slot);
+        map.entry(local).or_insert_with(|| {
+            let slot = next_slot;
             next_slot += 1;
-        }
+            slot
+        });
     }
 
     map
@@ -226,10 +231,8 @@ fn try_lower(body: &Body<'_>) -> Result<Program, LowerError> {
     // it's a JumpIfFalse rather than a Jump)
     let mut pending: Vec<(u32, BasicBlock, bool)> = Vec::new();
 
-    for i in 0..num_blocks {
-        let bb = BasicBlock::from_usize(i);
-        block_start[i] = program.next_index();
-        let data = &body.basic_blocks[bb];
+    for (bb, data) in body.basic_blocks.iter_enumerated() {
+        block_start[bb.as_usize()] = program.next_index();
 
         for stmt in &data.statements {
             match &stmt.kind {

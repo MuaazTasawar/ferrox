@@ -15,6 +15,19 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
 - CI pipeline: build, test, clippy (`-D warnings`), fmt check.
 - Initial `docs/THREAT_MODEL.md` and `docs/ARCHITECTURE.md`.
 
+- `cargo ferrox build` runs Layer 2 through `ferrox-mir-driver`;
+  `--no-layer2` opts out explicitly.
+- End-to-end driver tests: a fixture is compiled by `ferrox-mir-driver` with
+  and without optimizations, then run and compared against unprotected twins.
+
+### Fixed
+- Windows: the runtime checksum covered writable data, so every protected
+  program reported itself as tampered within seconds. It now covers only the
+  code section.
+- Flattened loops no longer re-run `StorageLive` on live locals, which is
+  undefined behaviour in MIR.
+- Functions without branches are no longer reported as flattened.
+
 ### Non-Goals (reaffirmed from day one, see docs/THREAT_MODEL.md)
 - Not unbreakable -- raises cost, not impossibility.
 - Not a malware-packing tool -- targets protecting your own shipped binary.

@@ -1,4 +1,4 @@
-﻿//! Integration test for `#[vm]`. Like `#[protect]`'s integration test,
+//! Integration test for `#[vm]`. Like `#[protect]`'s integration test,
 //! attribute-macro expansion needs a real separate crate to exercise
 //! properly rather than calling expansion logic directly from a unit
 //! test.

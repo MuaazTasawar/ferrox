@@ -1,4 +1,4 @@
-﻿//! `ferrox-runtime` -- Layer 3 of Ferrox: runtime anti-tamper and
+//! `ferrox-runtime` -- Layer 3 of Ferrox: runtime anti-tamper and
 //! anti-debug, linked directly into the protected binary.
 //!
 //! ## NF6: no panics, audited
@@ -68,7 +68,10 @@ mod tests {
     #[test]
     fn mark_tampered_sets_the_shared_flag() {
         mark_tampered();
-        assert!(tamper_detected(), "flag must read true after mark_tampered()");
+        assert!(
+            tamper_detected(),
+            "flag must read true after mark_tampered()"
+        );
     }
 
     #[test]

@@ -58,6 +58,6 @@ mod tests {
         // Sanity check on the constant itself, not a behavioral test:
         // guards against someone tightening ANOMALY_THRESHOLD_MICROS to
         // something that would make CI flaky.
-        assert!(ANOMALY_THRESHOLD_MICROS >= 10_000);
+        const { assert!(ANOMALY_THRESHOLD_MICROS >= 10_000) };
     }
 }

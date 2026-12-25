@@ -1,4 +1,4 @@
-﻿//! Ferrox proc-macros, consumed by code being protected by Ferrox.
+//! Ferrox proc-macros, consumed by code being protected by Ferrox.
 //!
 //! Important: macro expansions reference sibling Ferrox crates (e.g.
 //! `::ferrox_strings::EncryptedStr`, `::ferrox_runtime::__ferrox_protect_marker`,

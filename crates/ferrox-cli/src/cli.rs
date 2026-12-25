@@ -5,8 +5,7 @@
 //! re-passed as argv[1] by cargo's own dispatch convention, so `main.rs`
 //! strips a single leading `"ferrox"` token before handing the rest to
 //! clap. This lets the same binary also be run directly during development
-//! (`cargo run -p ferrox-cli -- build`) without that extra token, since
-//! direct invocation never prepends it.
+//! (`cargo run -p ferrox-cli -- build`) without that extra token.
 
 use clap::{Args, Parser, Subcommand};
 
@@ -34,16 +33,22 @@ pub struct BuildArgs {
     #[arg(short, long)]
     pub package: Option<String>,
 
-    /// NF8: force deterministic key generation (same keys across builds),
-    /// for diagnosing bugs in the pipeline itself where varying keys
-    /// between runs would make a bug impossible to reproduce.
+    /// NF8: force deterministic key generation (same keys across builds).
     #[arg(long)]
     pub deterministic: bool,
 
-    /// NF8: pick a specific seed under --deterministic. Has no effect, and
-    /// is rejected, without --deterministic.
+    /// NF8: pick a specific seed under --deterministic.
     #[arg(long)]
     pub seed: Option<u64>,
+
+    /// Step 7f-ii: skip Layer 2 (MIR control-flow flattening) even if the
+    /// nightly driver is available -- builds with Layer 1/3 only, via a
+    /// plain `cargo build` with no RUSTC_WORKSPACE_WRAPPER set. Without
+    /// this flag, a missing driver is a hard error (see
+    /// FerroxError::DriverNotFound) rather than a silent downgrade, so a
+    /// user always knows which protection level they actually got.
+    #[arg(long)]
+    pub no_layer2: bool,
 }
 
 #[cfg(test)]
@@ -58,6 +63,7 @@ mod tests {
         assert!(args.package.is_none());
         assert!(!args.deterministic);
         assert!(args.seed.is_none());
+        assert!(!args.no_layer2);
     }
 
     #[test]
@@ -71,11 +77,13 @@ mod tests {
             "--deterministic",
             "--seed",
             "42",
+            "--no-layer2",
         ]);
         let Commands::Build(args) = cli.command;
         assert!(args.release);
         assert_eq!(args.package.as_deref(), Some("license-checker"));
         assert!(args.deterministic);
         assert_eq!(args.seed, Some(42));
+        assert!(args.no_layer2);
     }
 }

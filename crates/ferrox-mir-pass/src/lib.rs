@@ -1,4 +1,4 @@
-﻿//! `ferrox-mir-pass` -- Layer 2 of Ferrox: MIR-level control-flow
+//! `ferrox-mir-pass` -- Layer 2 of Ferrox: MIR-level control-flow
 //! flattening and opaque predicates, implemented as a custom `rustc`
 //! front-end via the nightly-only, unstable `rustc_private` APIs.
 //!

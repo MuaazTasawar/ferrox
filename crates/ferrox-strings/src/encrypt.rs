@@ -1,4 +1,4 @@
-﻿//! Layer 1: compile-time string encryption (F1.1).
+//! Layer 1: compile-time string encryption (F1.1).
 //!
 //! RC4 stream cipher. RC4 is a known-weak cipher against a dedicated
 //! cryptanalyst, which is explicitly fine here: Ferrox's goal is to keep
@@ -70,7 +70,11 @@ mod tests {
         let key = b"ferrox-test-key-0001";
         let plaintext = "the quick brown fox jumps over the lazy dog";
         let ciphertext = encrypt_literal(plaintext, key);
-        assert_ne!(ciphertext, plaintext.as_bytes(), "cipher must not be a no-op");
+        assert_ne!(
+            ciphertext,
+            plaintext.as_bytes(),
+            "cipher must not be a no-op"
+        );
         let decrypted = rc4_apply(key, &ciphertext);
         assert_eq!(decrypted, plaintext.as_bytes());
     }

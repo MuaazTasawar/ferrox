@@ -1,4 +1,4 @@
-﻿//! Bytecode ISA for Ferrox Layer 4 (virtualization).
+//! Bytecode ISA for Ferrox Layer 4 (virtualization).
 //!
 //! **Step 9a:** defines the instruction set and the in-memory program
 //! representation the Phase 9b interpreter executes. Deliberately small --

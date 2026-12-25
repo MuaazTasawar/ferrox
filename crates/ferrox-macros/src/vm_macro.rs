@@ -1,4 +1,4 @@
-﻿//! `#[ferrox::vm]` -- Phase 10's attribute macro. Marks a function for
+//! `#[ferrox::vm]` -- Phase 10's attribute macro. Marks a function for
 //! Layer 4 (MIR-to-bytecode virtualization, Phase 10b/10c/10d) by
 //! injecting a call to `ferrox_runtime::__ferrox_vm_marker()` as the
 //! function's first statement -- exactly the same shape as

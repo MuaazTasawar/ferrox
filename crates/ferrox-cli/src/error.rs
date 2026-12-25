@@ -1,8 +1,7 @@
 ﻿//! `ferrox-cli`'s single error type. Every variant carries pre-formatted
 //! `String` fields rather than relying on thiserror's attribute-macro
-//! field-expression syntax (e.g. inline `.join()` calls inside `#[error(...)]`)
-//! -- formatting happens once, in plain Rust, at the point each error is
-//! constructed in `commands/build.rs`. Simpler to read and to get right.
+//! field-expression syntax -- formatting happens once, in plain Rust, at
+//! the point each error is constructed in `commands/build.rs`.
 
 use thiserror::Error;
 
@@ -31,4 +30,15 @@ pub enum FerroxError {
 
     #[error("ferrox: `cargo build` failed ({detail})")]
     CargoBuildFailed { detail: String },
+
+    #[error(
+        "ferrox: Layer 2 (MIR flattening) driver not found at {expected_path}. \
+         Build it first with: cargo build -p ferrox-mir-pass --bin ferrox-mir-driver \
+         (requires the pinned nightly toolchain -- see rust-toolchain.toml). \
+         Re-run with --no-layer2 to build without MIR flattening instead."
+    )]
+    DriverNotFound { expected_path: String },
+
+    #[error("ferrox: could not determine ferrox's own workspace root: {0}")]
+    OwnWorkspaceRoot(#[source] cargo_metadata::Error),
 }

@@ -1,4 +1,4 @@
-﻿//! Stack-based interpreter for the Phase 9a bytecode ISA.
+//! Stack-based interpreter for the Phase 9a bytecode ISA.
 //!
 //! **Step 9b:** `run` executes a `Program` to completion (or to a
 //! `VmError`). This is "Layer 4: Interpreter" from `docs/ARCHITECTURE.md`'s
