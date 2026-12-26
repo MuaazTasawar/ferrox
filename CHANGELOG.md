@@ -6,6 +6,12 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-26
+
+First tagged release: the full four-layer pipeline (`enc!`, `#[protect]`,
+runtime anti-tamper/anti-debug, `#[vm]`) driven by `cargo ferrox build`, with
+the `ferrox-redteam` validation harness, docs, and Linux + Windows CI.
+
 ### Added
 - Workspace scaffold: `ferrox-cli`, `ferrox-macros`, `ferrox-strings`,
   `ferrox-keygen`, `ferrox-runtime`, `ferrox-mir-pass`, `ferrox-vm`,
@@ -76,6 +82,12 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
   disassembler is installed. `fixtures/bench_lib` is an exported-symbol fixture
   built both ways for a clean per-function measurement, and `docs/BENCHMARKS.md`
   records the measured numbers and their honest interpretation.
+
+- **Release & CI.** Top-level `README.md`, an MIT `LICENSE` file, a Windows CI
+  job (pinned nightly: whole-workspace build + test, exercising the Windows-only
+  runtime and checksum code), and an end-to-end `cargo ferrox build` pipeline
+  job on both Linux and Windows that hardens `license-checker` through all
+  layers and asserts it still runs and leaks no cleartext secret.
 
 ### Fixed
 - Windows: the runtime checksum covered writable data, so every protected
