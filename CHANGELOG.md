@@ -64,14 +64,18 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
   anywhere.
 
 - **Red-team harness (`ferrox-redteam`).** Compares a protected binary against
-  its baseline with a disassembly engine and prints a 0-100 scorecard across
-  three dimensions -- cleartext **secret exposure** (a leaked secret caps the
-  verdict at WEAK), **basic-block inflation**, and **cyclomatic-complexity
-  inflation** -- plus size overhead. radare2 (`scripts/analyze.py`) and Ghidra
-  headless (`scripts/ghidra_analyze.py`) engines; exits non-zero on a leaked
-  secret so it can gate CI. The metrics/scoring logic is unit-tested
-  independently of whether a disassembler is installed. `docs/BENCHMARKS.md`
-  documents the methodology and records the measured size overhead.
+  its baseline with a disassembly engine and prints a 0-100 scorecard: cleartext
+  **secret exposure** (a leaked secret caps the verdict at WEAK and exits
+  non-zero so it can gate CI) plus **control-flow divergence** (basic-block and
+  cyclomatic) of the functions protection touched, matched by stable symbol name
+  so linked `std`/library code and address-named functions can't dilute or
+  spoof the signal; it falls back to whole-binary totals, and says so, when no
+  symbols are matchable. radare2 (`scripts/analyze.py`) and Ghidra headless
+  (`scripts/ghidra_analyze.py`) engines. Verified end-to-end with radare2 6.2.6;
+  the metrics/scoring logic is unit-tested independently of whether a
+  disassembler is installed. `fixtures/bench_lib` is an exported-symbol fixture
+  built both ways for a clean per-function measurement, and `docs/BENCHMARKS.md`
+  records the measured numbers and their honest interpretation.
 
 ### Fixed
 - Windows: the runtime checksum covered writable data, so every protected

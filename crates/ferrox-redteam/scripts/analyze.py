@@ -64,7 +64,7 @@ def main():
     binary = sys.argv[1]
     if not os.path.isfile(binary):
         die("no such file: {}".format(binary))
-    for tool in ("rabin2", "r2"):
+    for tool in ("rabin2", "radare2"):
         if shutil.which(tool) is None:
             die("radare2 is required but `{}` was not found on PATH".format(tool))
 
@@ -73,7 +73,9 @@ def main():
 
     # `aaa` runs full analysis; `aflj` emits one JSON object per function with
     # nbbs (basic blocks) and cc (cyclomatic complexity) where available.
-    functions = run_json(["r2", "-2", "-q", "-c", "aaa;aflj", binary])
+    # `radare2` is the real executable; the `r2` launcher is a .bat on Windows
+    # that Python's subprocess cannot exec directly.
+    functions = run_json(["radare2", "-2", "-q", "-c", "aaa;aflj", binary])
     if not isinstance(functions, list):
         functions = []
 
@@ -82,6 +84,16 @@ def main():
 
     def cc(fn):
         return int(fn.get("cc", 0))
+
+    per_function = [
+        {
+            "name": fn.get("name", ""),
+            "basic_blocks": nbbs(fn),
+            "cyclomatic": cc(fn),
+        }
+        for fn in functions
+        if fn.get("name")
+    ]
 
     metrics = {
         "binary": binary,
@@ -94,6 +106,7 @@ def main():
         "total_basic_blocks": sum(nbbs(f) for f in functions),
         "total_cyclomatic": sum(cc(f) for f in functions),
         "max_basic_blocks": max((nbbs(f) for f in functions), default=0),
+        "functions": per_function,
     }
     json.dump(metrics, sys.stdout)
 

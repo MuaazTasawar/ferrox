@@ -1,0 +1,25 @@
+# Benchmark fixture for ferrox-redteam. Built TWICE -- plain `cargo build`
+# (baseline, Layer 2 inert) and `cargo ferrox build` (protected, flattened) --
+# so the red-team harness can measure control-flow inflation on ONE function.
+#
+# It is a cdylib exporting a `#[no_mangle]` function, so the function keeps a
+# STABLE symbol name (`ferrox_bench`) in the export table of both builds. That
+# is what lets radare2/Ghidra match the same function across the two binaries;
+# Rust's ordinary (mangled, PDB-only on Windows) functions cannot be matched.
+#
+# Its own [workspace] table detaches it from the parent Ferrox workspace so it
+# can be built standalone with --manifest-path.
+[package]
+name = "ferrox-bench-lib"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ferrox-macros = { path = "../../../ferrox-macros" }
+ferrox-runtime = { path = "../../../ferrox-runtime" }

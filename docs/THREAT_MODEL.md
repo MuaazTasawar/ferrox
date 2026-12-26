@@ -103,16 +103,21 @@ Filled in after Phase 9.
 ### Red-Team Validation
 
 The `ferrox-redteam` harness compares a protected binary against its baseline
-with a disassembly engine (radare2 or Ghidra headless) and scores three
+with a disassembly engine (radare2 or Ghidra headless) and scores these
 dimensions: cleartext **secret exposure** (the strongest, most objective
-signal -- a secret that survives in cleartext caps the verdict at `WEAK`),
-**basic-block inflation**, and **cyclomatic-complexity inflation**. The scoring
-is a deliberately simple, explainable 0-100 *sanity signal*, not a claim of
+signal -- a secret that survives in cleartext caps the verdict at `WEAK`), and
+the **control-flow divergence** (basic-block and cyclomatic) of the functions
+protection touched, matched by stable symbol name. The scoring is a
+deliberately simple, explainable 0-100 *sanity signal*, not a claim of
 resistance to a determined analyst.
 
 Reproducible figures and the exact commands are in
-[`docs/BENCHMARKS.md`](BENCHMARKS.md). The scoring logic is unit-tested; the
-engine integration needs radare2/Ghidra installed to run.
+[`docs/BENCHMARKS.md`](BENCHMARKS.md), measured with radare2 6.2.6. A key honest
+finding: whole-binary metrics are swamped by linked `std`/library code, and on
+Windows (symbols in the PDB) most functions cannot be matched across builds --
+so the harness measures per-function divergence by stable symbol and falls back
+to whole-binary totals, saying so, when no symbols are matchable. The scoring
+logic is unit-tested; the engine integration needs radare2/Ghidra installed.
 
 ## License and Legitimate-Use Statement (NF10)
 

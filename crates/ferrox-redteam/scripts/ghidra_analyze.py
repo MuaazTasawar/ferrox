@@ -54,6 +54,7 @@ def analyze(program, monitor):
     total_blocks = 0
     total_cyclomatic = 0
     max_blocks = 0
+    per_function = []
 
     functions = function_manager.getFunctions(True)
     while functions.hasNext():
@@ -76,8 +77,13 @@ def analyze(program, monitor):
         if nodes > max_blocks:
             max_blocks = nodes
         # Cyclomatic complexity M = E - N + 2 for a connected function CFG.
-        if nodes > 0:
-            total_cyclomatic += max(edges - nodes + 2, 1)
+        cyclomatic = max(edges - nodes + 2, 1) if nodes > 0 else 0
+        total_cyclomatic += cyclomatic
+        per_function.append({
+            "name": function.getName(),
+            "basic_blocks": nodes,
+            "cyclomatic": cyclomatic,
+        })
 
     program_path = program.getExecutablePath()
     return {
@@ -91,6 +97,7 @@ def analyze(program, monitor):
         "total_basic_blocks": total_blocks,
         "total_cyclomatic": total_cyclomatic,
         "max_basic_blocks": max_blocks,
+        "functions": per_function,
     }
 
 

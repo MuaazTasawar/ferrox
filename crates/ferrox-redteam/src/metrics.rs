@@ -7,7 +7,22 @@
 //! the same field names the scripts use -- is what lets the scoring code stay
 //! engine-agnostic.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
+
+/// Control-flow metrics for one function, keyed by symbol name. This is what
+/// lets the scorer compare the *functions protection actually touched* instead
+/// of drowning them in a binary's unchanged library and `std` code.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FunctionMetric {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub basic_blocks: u64,
+    #[serde(default)]
+    pub cyclomatic: u64,
+}
 
 /// Static-analysis metrics for a single binary.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -44,6 +59,11 @@ pub struct Metrics {
     /// blocks into the protected function's dispatcher).
     #[serde(default)]
     pub max_basic_blocks: u64,
+    /// Per-function metrics, keyed by symbol name, for function-level diffing.
+    /// Optional: an engine that cannot provide it leaves this empty and the
+    /// scorer falls back to whole-binary totals.
+    #[serde(default)]
+    pub functions: Vec<FunctionMetric>,
 }
 
 impl Metrics {
@@ -51,6 +71,15 @@ impl Metrics {
     /// decide if a secret the caller named leaked into the binary in cleartext.
     pub fn exposes(&self, needle: &str) -> bool {
         self.strings.iter().any(|s| s.contains(needle))
+    }
+
+    /// Map of function name -> (basic_blocks, cyclomatic), for comparing the
+    /// same function across two binaries.
+    pub fn function_map(&self) -> HashMap<&str, (u64, u64)> {
+        self.functions
+            .iter()
+            .map(|f| (f.name.as_str(), (f.basic_blocks, f.cyclomatic)))
+            .collect()
     }
 }
 

@@ -48,3 +48,4 @@ crates/ferrox-cli/tests/fixtures/checksum_probe/Cargo.lock
 # Python bytecode cache from the red-team analysis scripts
 __pycache__/
 *.pyc
+crates/ferrox-redteam/fixtures/bench_lib/Cargo.lock

@@ -27,7 +27,7 @@ use scoring::{score, Scorecard};
 #[derive(Parser, Debug)]
 #[command(
     name = "ferrox-redteam",
-    about = "Red-team scorecard: protected vs unprotected binary, via radare2/Ghidra"
+    about = "Red-team scorecard (secret exposure + control-flow divergence): protected vs baseline binary, via radare2/Ghidra"
 )]
 struct Cli {
     /// The unprotected (baseline) binary.
@@ -131,6 +131,19 @@ fn render_text(baseline: &Metrics, protected: &Metrics, card: &Scorecard) -> Str
         ));
     }
 
+    if card.function_level {
+        out.push_str(&format!(
+            "\n  changed functions: {}  (whole binary: {} -> {} basic blocks)\n",
+            card.changed_functions, baseline.total_basic_blocks, protected.total_basic_blocks
+        ));
+        if let Some(mi) = &card.most_diverged {
+            out.push_str(&format!(
+                "  most diverged    : {} ({} -> {} blocks)\n",
+                mi.name, mi.baseline_blocks, mi.protected_blocks
+            ));
+        }
+    }
+
     out.push_str(&format!(
         "\n  .text size : {} -> {} bytes\n  binary size: {} -> {} bytes ({:.2}x)\n",
         baseline.text_size,
@@ -198,6 +211,18 @@ fn render_markdown(baseline: &Metrics, protected: &Metrics, card: &Scorecard) ->
         "| binary size (bytes) | {} | {} | {:.2} | — |\n",
         baseline.binary_size, protected.binary_size, card.size_overhead_ratio
     ));
+    if card.function_level {
+        out.push_str(&format!(
+            "\n_Divergence scored over {} changed function(s); whole binary {} → {} basic blocks._\n",
+            card.changed_functions, baseline.total_basic_blocks, protected.total_basic_blocks
+        ));
+        if let Some(mi) = &card.most_diverged {
+            out.push_str(&format!(
+                "_Most diverged: `{}` ({} → {} blocks)._\n",
+                mi.name, mi.baseline_blocks, mi.protected_blocks
+            ));
+        }
+    }
     if !card.secrets_leaked.is_empty() {
         out.push_str(&format!(
             "\n> ⚠️ Secrets leaked: {}\n",
