@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 372" width="860" height="372" font-family="ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace" font-size="15">
+  <rect width="860" height="372" rx="12" fill="#0d1117" stroke="#30363d"/>
+  <!-- title bar -->
+  <rect width="860" height="40" rx="12" fill="#161b22"/>
+  <rect y="28" width="860" height="12" fill="#161b22"/>
+  <circle cx="26" cy="20" r="6" fill="#ff5f56"/>
+  <circle cx="48" cy="20" r="6" fill="#ffbd2e"/>
+  <circle cx="70" cy="20" r="6" fill="#27c93f"/>
+  <text x="430" y="25" text-anchor="middle" fill="#6e7681" font-size="13">cargo ferrox build — the hardening pipeline</text>
+
+  <g>
+    <text x="24" y="76"><tspan fill="#51cf66">$</tspan> <tspan fill="#f0f6fc">cargo ferrox build -p license-checker --release</tspan></text>
+    <text x="24" y="102" fill="#ffa94d">ferrox: building 'license-checker' with Layer 2 (MIR flattening)</text>
+    <text x="24" y="128" fill="#ffa94d">ferrox: pinning toolchain nightly-2026-09-01 for the build</text>
+    <text x="24" y="154" fill="#8b949e">    Finished `release` profile [optimized] target(s) in 1m 06s</text>
+    <text x="24" y="180" fill="#ffa94d">ferrox: embedded Layer 3 checksum (code hash 0xc595e9cb2febd088)</text>
+
+    <text x="24" y="228"><tspan fill="#51cf66">$</tspan> <tspan fill="#f0f6fc">./license-checker FERROX-DEMO-1234-5678</tspan></text>
+    <text x="24" y="254" fill="#8ce99a">License valid -- thank you for a legitimate purchase.</text>
+
+    <text x="24" y="302"><tspan fill="#51cf66">$</tspan> <tspan fill="#f0f6fc">strings ./license-checker | grep FERROX-DEMO</tspan></text>
+    <text x="24" y="328" fill="#6e7681"># no matches — the key never appears in cleartext</text>
+  </g>
+</svg>

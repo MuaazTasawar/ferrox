@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" font-family="ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1117"/>
+      <stop offset="1" stop-color="#161b22"/>
+    </linearGradient>
+    <linearGradient id="rust" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e8590c"/>
+      <stop offset="1" stop-color="#d9480f"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4dabf7"/>
+      <stop offset="1" stop-color="#3b5bdb"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="340" rx="14" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="1199" height="339" rx="14" fill="none" stroke="#30363d"/>
+
+  <!-- decorative layered shield on the right -->
+  <g transform="translate(980,170)" opacity="0.9">
+    <path d="M0,-120 L95,-78 L95,20 Q95,96 0,130 Q-95,96 -95,20 L-95,-78 Z" fill="none" stroke="#30363d" stroke-width="2"/>
+    <path d="M0,-86 L66,-55 L66,16 Q66,70 0,96 Q-66,70 -66,16 L-66,-55 Z" fill="none" stroke="url(#rust)" stroke-width="2.5"/>
+    <path d="M0,-52 L38,-33 L38,12 Q38,44 0,60 Q-38,44 -38,12 L-38,-33 Z" fill="none" stroke="url(#steel)" stroke-width="2.5"/>
+    <circle cx="0" cy="2" r="9" fill="url(#rust)"/>
+  </g>
+
+  <!-- wordmark -->
+  <text x="64" y="150" font-size="94" font-weight="700" letter-spacing="4" fill="#f0f6fc">FERR<tspan fill="#e8590c">O</tspan>X</text>
+  <text x="68" y="196" font-size="27" fill="#adb5bd">Layered binary hardening for Rust.</text>
+  <text x="68" y="230" font-size="17" fill="#6e7681">compile-time string encryption &#183; control-flow flattening &#183; runtime anti-tamper &#183; virtualization</text>
+
+  <!-- layer chips -->
+  <g font-size="15" font-weight="600">
+    <g transform="translate(68,262)">
+      <rect width="150" height="40" rx="8" fill="#161b22" stroke="#e8590c"/>
+      <text x="16" y="25" fill="#ffa94d">L1  enc!</text>
+    </g>
+    <g transform="translate(234,262)">
+      <rect width="176" height="40" rx="8" fill="#161b22" stroke="#4dabf7"/>
+      <text x="16" y="25" fill="#74c0fc">L2  #[protect]</text>
+    </g>
+    <g transform="translate(426,262)">
+      <rect width="176" height="40" rx="8" fill="#161b22" stroke="#51cf66"/>
+      <text x="16" y="25" fill="#8ce99a">L3  runtime</text>
+    </g>
+    <g transform="translate(618,262)">
+      <rect width="150" height="40" rx="8" fill="#161b22" stroke="#cc5de8"/>
+      <text x="16" y="25" fill="#da77f2">L4  #[vm]</text>
+    </g>
+  </g>
+</svg>
