@@ -285,6 +285,17 @@ pub fn start() {
 }
 
 fn spawn_watch_thread() {
+    // Never start the perpetual watcher under a test harness. A never-ending
+    // background thread leaves the test *process* running after `main` returns,
+    // which hangs `cargo test` on Linux until the CI job times out (the thread
+    // is detached, so the fix is to not spawn it, not to join it). `cfg!(test)`
+    // covers this crate's own tests; the env var covers any other crate whose
+    // tests call `init()`/`start()` (and doubles as a supported opt-out for an
+    // embedder that does not want the thread). Production builds spawn it.
+    if cfg!(test) || std::env::var_os("FERROX_DISABLE_ANTITAMPER_THREAD").is_some() {
+        return;
+    }
+
     thread::spawn(|| loop {
         // Randomized 2-5s interval (F1.4). Not cryptographically random
         // -- this only needs to avoid a fixed, predictable period an

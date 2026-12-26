@@ -13,6 +13,7 @@ jobs:
   stable-build:
     name: Build & Test (stable, non-nightly crates)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -31,11 +32,14 @@ jobs:
         run: cargo build --workspace --exclude ferrox-mir-pass --verbose
 
       - name: Test (excluding nightly-only MIR pass crate)
+        env:
+          FERROX_DISABLE_ANTITAMPER_THREAD: "1"
         run: cargo test --workspace --exclude ferrox-mir-pass --verbose
 
   nightly-mir-pass:
     name: Build & Test (pinned nightly, ferrox-mir-pass)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -69,6 +73,7 @@ jobs:
     name: Integration -- license-checker (plain build, Layer 1/3)
     runs-on: ubuntu-latest
     needs: [stable-build]
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -109,6 +114,7 @@ jobs:
   ferrox-pipeline:
     name: End-to-end `cargo ferrox build` (Linux, full pipeline)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -146,6 +152,7 @@ jobs:
   windows:
     name: Build, Test & Pipeline (Windows, pinned nightly)
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -166,6 +173,8 @@ jobs:
         run: cargo build --workspace --verbose
 
       - name: Test the whole workspace (incl. Windows-only runtime + checksum)
+        env:
+          FERROX_DISABLE_ANTITAMPER_THREAD: "1"
         run: cargo test --workspace --verbose
 
       - name: Run the full hardening pipeline on license-checker

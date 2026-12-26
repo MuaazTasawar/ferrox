@@ -6,6 +6,15 @@ versioning follows [Semantic Versioning](https://semver.org/) (NF5).
 
 ## [Unreleased]
 
+### Fixed
+- CI: the stable-Linux `cargo test` job hung until GitHub's 6-hour timeout.
+  `init()` / `checksum::start()` spawned the perpetual anti-tamper watcher
+  thread inside the test process, leaving it running after the harness finished
+  so `cargo test` waited on it forever. The watcher is now skipped under
+  `cfg(test)` and when `FERROX_DISABLE_ANTITAMPER_THREAD` is set (also a
+  supported opt-out for embedders), and every CI job now sets `timeout-minutes`
+  so any future hang fails fast instead of burning six hours.
+
 ## [0.1.0] - 2026-12-26
 
 First tagged release: the full four-layer pipeline (`enc!`, `#[protect]`,
